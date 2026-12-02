@@ -4,6 +4,8 @@
 #include "common/benchmark_harness.h"
 #include "solution/solution.h"
 
+#include <cstdio>
+#include <memory>
 #include <vector>
 
 namespace {
@@ -70,7 +72,97 @@ void run_workload(hftu::OrderBook& book, const std::vector<Operation>& ops) {
     }
 }
 
+// Correctness cases on order IDs (the certified run has these and more).
+// Order IDs are any unique uint64_t, not small sequential numbers: these
+// cases catch books that index an array by the ID, or by its low bits
+// without keeping the full ID.
+struct TestOp {
+    bool is_add;
+    uint64_t id;
+    int side;
+    int64_t price;
+    int64_t qty;
+};
+
+struct TestCase {
+    const char* name;
+    std::vector<TestOp> ops;
+    int64_t expect_bid;
+    int64_t expect_ask;
+};
+
+TestOp add(uint64_t id, int side, int64_t price, int64_t qty) {
+    return {true, id, side, price, qty};
+}
+TestOp cancel(uint64_t id) { return {false, id, 0, 0, 0}; }
+
+std::vector<TestCase> id_test_cases() {
+    std::vector<TestCase> cases;
+
+    cases.push_back({"large_ids", {
+        add(4294967296ULL, 0, 100, 10),           // 2^32
+        add(9223372036854775809ULL, 1, 500, 10),  // 2^63 + 1
+        add(1099511627776ULL, 1, 400, 10),        // 2^40
+        add(9223372036854775808ULL, 0, 200, 10),  // 2^63
+        cancel(1099511627776ULL),
+        cancel(9223372036854775808ULL),
+    }, 100, 500});
+
+    // 7, 2^21+7, 2^32+7 and 2^40+7 have the same low 21 bits
+    cases.push_back({"ids_sharing_low_bits", {
+        add(7, 0, 300, 10),
+        add(2097159ULL, 0, 250, 10),
+        add(4294967303ULL, 1, 400, 10),
+        add(1099511627783ULL, 1, 450, 10),
+        cancel(8589934599ULL),   // 2^33+7 was never added: must not remove order 7
+        cancel(4294967303ULL),
+    }, 300, 450});
+
+    // IDs k * 2^32: bids for k = 1..12, asks for k = 13..24
+    TestCase same_low{"many_ids_same_low_32_bits", {}, 1090, 2160};
+    for (uint64_t k = 1; k <= 12; ++k)
+        same_low.ops.push_back(add(k << 32, 0, 1000 + 10 * (int64_t)k, 10));
+    for (uint64_t k = 13; k <= 24; ++k)
+        same_low.ops.push_back(add(k << 32, 1, 2000 + 10 * (int64_t)k, 10));
+    for (uint64_t k : {12, 11, 10, 13, 14, 15})
+        same_low.ops.push_back(cancel(k << 32));
+    cases.push_back(same_low);
+
+    return cases;
+}
+
 } // namespace
+
+static hftu::RegisterValidation val_correctness("correctness", []() -> bool {
+    const auto cases = id_test_cases();
+    bool all_pass = true;
+    for (const auto& tc : cases) {
+        auto book_ptr = std::make_unique<hftu::OrderBook>();
+        auto& book = *book_ptr;
+        for (const auto& op : tc.ops) {
+            if (op.is_add)
+                book.add_order(op.id, op.side, op.price, op.qty);
+            else
+                book.cancel_order(op.id);
+        }
+        const int64_t bid = book.best_bid();
+        const int64_t ask = book.best_ask();
+        char msg[256];
+        if (bid != tc.expect_bid) {
+            std::snprintf(msg, sizeof(msg), "[%s] best_bid() = %lld, expected %lld",
+                          tc.name, (long long)bid, (long long)tc.expect_bid);
+            all_pass = hftu::check_failed("correctness", msg);
+        }
+        if (ask != tc.expect_ask) {
+            std::snprintf(msg, sizeof(msg), "[%s] best_ask() = %lld, expected %lld",
+                          tc.name, (long long)ask, (long long)tc.expect_ask);
+            all_pass = hftu::check_failed("correctness", msg);
+        }
+    }
+    if (all_pass)
+        std::fprintf(stderr, "  %zu test cases passed\n", cases.size());
+    return all_pass;
+});
 
 static hftu::RegisterBenchmark reg_solution(
     "BM_Solution", 100'000,
