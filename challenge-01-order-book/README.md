@@ -24,7 +24,7 @@ Implement a limit order book that supports:
 
 ## Correctness
 
-After the timed run, the benchmark runs a `correctness` check. Its cases use order IDs from 2^32 up to 2^63+1, IDs that share their low 21 or 32 bits, and a cancel of an ID that was never added but shares the low bits of a live order (it must not remove that order). Any unique `uint64_t` is a valid ID, so do not index an array by the ID, or by part of it, without keeping the full ID. The certified run has these cases and more, and a solution that fails them is not scored.
+After the timed run, the benchmark runs a `correctness` check. Its cases use order IDs from 2^32 up to 2^63+1, IDs that share their low 21 or 32 bits, and a cancel of an ID that was never added but shares the low bits of a live order (it must not remove that order). Any unique `uint64_t` is a valid ID, so do not index an array by the ID, or by part of it, without keeping the full ID. It also runs `heldout`, a stream with random 64-bit IDs and cancels of IDs that were never added, ending with every order cancelled, and checks every best bid and ask against a reference book. Every best bid and ask your book gives during the timed run, and its state at the end, are checked the same way after the timed window (`timed`). The certified run has these checks and more, on its own seeds, and a solution that fails them is not scored.
 
 ## Files
 
