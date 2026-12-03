@@ -71,7 +71,7 @@ score is the **worst latency over every echoed frame** of the hidden tests. Badg
 
 | Gold | Silver | Bronze |
 |---|---|---|
-| ≤ 6 cycles | ≤ 8 cycles | ≤ 32 cycles |
+| ≤ 4 cycles | ≤ 6 cycles | ≤ 32 cycles |
 
 Every badge also requires passing every hidden test and closing timing at 156.25 MHz on the Alveo
 U50's part (`xcu50-fsvh2104-2-e`), with all inputs and outputs registered (so a combinational path
