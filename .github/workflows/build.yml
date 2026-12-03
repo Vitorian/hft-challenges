@@ -13,6 +13,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    # macOS is optional: a failed macOS job does not fail the run, Ubuntu still does.
+    # GitHub's hosted macOS runners are sometimes all busy and a job that never
+    # gets one used to fail the whole run (2026-12-02, 2026-12-03).
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
 
     steps:
       - uses: actions/checkout@v4
