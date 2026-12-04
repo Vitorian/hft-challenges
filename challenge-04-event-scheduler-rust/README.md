@@ -16,6 +16,14 @@ Implement an event scheduler that supports schedule and advance (no cancel).
 - Up to 500,000 prefilled events
 - P99 latency is the scored metric
 
+## Benchmark
+
+500,000 events are scheduled before timing starts. The 200,000 timed operations are 70% `advance`, 15% `size` and 15% `next_event_time`.
+
+## Correctness
+
+Every answer your scheduler gives during the timed run is checked after the run against a reference scheduler: the count each `advance` returns, how many events it fires, `size` and `next_event_time` (check `timed`). Two more streams are checked operation by operation, with fired events scheduled again: `correctness` (5,000 events) and `heldout` (50,000 events, many sharing a time, ending with `advance(i64::MAX)`). The certified run does the same on its own seeds, and a solution that fails is not scored. `schedule` must work at any time, including after `advance`, and `advance` must accept any later time, including `i64::MAX`.
+
 ## Files
 
 - `solution/mod.rs` — Your implementation (edit this)
