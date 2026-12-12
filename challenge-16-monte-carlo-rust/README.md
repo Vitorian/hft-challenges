@@ -35,3 +35,6 @@ simulation for the rest. On every option:
 All checks accept any difference below 0.001. They run on the timed batch
 (every timed call) and on a held-out batch; a failed check fails the run. The
 certified run does the same with batches from private seeds.
+
+Any method that passes these checks is accepted, including variance reduction,
+closed forms and approximations: the score measures the result, not the method.
