@@ -8,29 +8,15 @@ on:
 
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    # macOS is optional: a failed macOS job does not fail the run, Ubuntu still does.
-    # GitHub's hosted macOS runners are sometimes all busy and a job that never
-    # gets one used to fail the whole run (2026-12-02, 2026-12-03).
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
+    runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install dependencies (Ubuntu)
-        if: runner.os == 'Linux'
+      - name: Install dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake g++ libtbb-dev libboost-dev libabsl-dev
-
-      - name: Install dependencies (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          brew install cmake tbb boost abseil
 
       - name: Build C++ challenges
         run: |
@@ -44,7 +30,7 @@ jobs:
             echo "=== Building $name ==="
             cd "$dir"
             cmake -B build -DCMAKE_BUILD_TYPE=Release 2>&1 | tail -3
-            if cmake --build build -j$(nproc 2>/dev/null || sysctl -n hw.ncpu) 2>&1; then
+            if cmake --build build -j$(nproc) 2>&1; then
               echo "  BUILD OK"
             else
               echo "  BUILD FAILED"
