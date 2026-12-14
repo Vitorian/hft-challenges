@@ -115,9 +115,21 @@ fn main() {
         fn next_event_time(&self) -> i64 { self.timeline.keys().next().copied().unwrap_or(i64::MAX) }
     }
 
+    // The first event fired after one with a later time, in any validated stream. Reported
+    // by its own validation ("time_order"), registered last, so that a member whose only
+    // mistake is the order reads that and not "correctness".
+    let order_violation: std::rc::Rc<std::cell::RefCell<Option<String>>> = Default::default();
+    fn note_order(fired: &[(u64, i64)], test: &str, now: i64, violation: &std::cell::RefCell<Option<String>>) {
+        if violation.borrow().is_some() { return; }
+        if let Some(w) = fired.windows(2).find(|w| w[1].1 < w[0].1) {
+            *violation.borrow_mut() = Some(format!(
+                "{test} stream, advance({now}): event {} (time {}) fired after event {} (time {})", w[1].0, w[1].1, w[0].0, w[0].1));
+        }
+    }
+
     /// Runs `timed` on the solution and the reference, comparing every answer.
     /// Ok(checks) or Err(what differed first).
-    fn compare_stream(sched: &mut solution::MyEventScheduler, reference: &mut Reference, timed: &[Operation]) -> Result<usize, String> {
+    fn compare_stream(sched: &mut solution::MyEventScheduler, reference: &mut Reference, timed: &[Operation], test: &str, violation: &std::cell::RefCell<Option<String>>) -> Result<usize, String> {
         let mut fired_u: Vec<(u64, i64)> = Vec::new();
         let mut fired_r: Vec<(u64, i64)> = Vec::new();
         let mut checks = 0;
@@ -137,6 +149,7 @@ fn main() {
                     fired_r.clear();
                     let nu = sched.advance(op.time_us, &mut |id, t| fired_u.push((id, t)));
                     let nr = reference.advance(op.time_us, &mut fired_r);
+                    note_order(&fired_u, test, op.time_us, violation);
                     fired_u.sort_unstable();
                     fired_r.sort_unstable();
                     if nu as usize != fired_u.len() {
@@ -177,9 +190,9 @@ fn main() {
         (sched, reference, timed)
     }
 
-    fn stream_validation(test: &'static str, seed: u64, num_setup: usize, timed_ops: usize) -> bool {
+    fn stream_validation(test: &'static str, seed: u64, num_setup: usize, timed_ops: usize, violation: &std::cell::RefCell<Option<String>>) -> bool {
         let (mut sched, mut reference, timed) = prefilled(seed, num_setup, timed_ops);
-        match compare_stream(&mut sched, &mut reference, &timed) {
+        match compare_stream(&mut sched, &mut reference, &timed, test, violation) {
             Ok(n) => { eprintln!("  {test}: {n} checks passed"); true }
             Err(e) => check_failed(test, &e),
         }
@@ -187,9 +200,11 @@ fn main() {
 
     let mut harness = hftu_bench::Harness::new();
 
-    harness.add_validation("correctness", || stream_validation("correctness", CORRECTNESS_SEED, 5_000, 10_000));
+    let v = order_violation.clone();
+    harness.add_validation("correctness", move || stream_validation("correctness", CORRECTNESS_SEED, 5_000, 10_000, &v));
 
-    harness.add_validation("reschedule", || {
+    let v = order_violation.clone();
+    harness.add_validation("reschedule", move || {
         let (mut sched, mut reference, _) = prefilled(RESCHEDULE_SEED, 5_000, 0);
         let mut pending: Vec<u64> = (1..=5_000).collect(); // ids pending in the reference
         let mut rng = Rng::new(RESCHEDULE_SEED ^ 0x9E37_79B9_7F4A_7C15);
@@ -228,6 +243,7 @@ fn main() {
                 for &(id, _) in &fired_r {
                     if let Some(p) = pending.iter().position(|&x| x == id) { pending.swap_remove(p); }
                 }
+                note_order(&fired_u, "reschedule", now, &v);
                 fired_u.sort_unstable();
                 fired_r.sort_unstable();
                 if nu != nr || fired_u != fired_r {
@@ -250,6 +266,12 @@ fn main() {
         }
         eprintln!("  reschedule: {checks} checks passed over {reschedules} reschedules");
         true
+    });
+
+    let v = order_violation.clone();
+    harness.add_validation("time_order", move || match &*v.borrow() {
+        None => true,
+        Some(text) => check_failed("time_order", text),
     });
 
     harness.add_benchmark("BM_Solution", 100_000, |iterations| {

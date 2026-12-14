@@ -22,7 +22,8 @@ namespace hftu {
 //     Advance the clock to new_time_us. Fire all events with time <= new_time_us
 //     by calling callback(event_id, scheduled_time, user_data).
 //     Time always advances monotonically (new_time_us >= previous new_time_us).
-//     Events at the same microsecond may fire in any order.
+//     Events fire in time order: one due at an earlier microsecond fires before one
+//     due later. Events at the same microsecond may fire in any order.
 //     Returns number of events fired.
 //
 //   size() -> uint64_t
