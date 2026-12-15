@@ -23,5 +23,5 @@ Implement a string-keyed hash map that supports insert and lookup.
 ## Limits
 
 - Time: 60 seconds
-- Memory: 512 MB
+- Memory: 2048 MB
 - Daily submissions: 5

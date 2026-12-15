@@ -13,5 +13,5 @@ Build FIX protocol messages from order fields. Encode tag=value with checksum.
 ## Limits
 
 - Time: 60 seconds
-- Memory: 512 MB
+- Memory: 2048 MB
 - Daily submissions: 5

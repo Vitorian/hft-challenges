@@ -13,7 +13,7 @@ Price options using Monte Carlo simulation. European, Asian, Barrier options.
 ## Limits
 
 - Time: 60 seconds
-- Memory: 512 MB
+- Memory: 2048 MB
 - Daily submissions: 5
 
 ## Validation

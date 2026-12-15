@@ -13,7 +13,7 @@ Solve for implied volatility using Black-Scholes. Batch solve implied vol via Ne
 ## Limits
 
 - Time: 60 seconds
-- Memory: 512 MB
+- Memory: 2048 MB
 - Daily submissions: 5
 
 ## Validation

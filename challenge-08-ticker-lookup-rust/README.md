@@ -22,5 +22,5 @@ Build a lookup table for ticker symbols. `build()` is called once (not timed), t
 ## Limits
 
 - Time: 60 seconds
-- Memory: 512 MB
+- Memory: 2048 MB
 - Daily submissions: 5

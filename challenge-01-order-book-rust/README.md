@@ -36,5 +36,5 @@ After the timed run, the benchmark runs a `correctness` check. Its cases use ord
 ## Limits
 
 - Time: 60 seconds
-- Memory: 512 MB
-- Daily submissions: 5
+- Memory: 2048 MB
+- Daily submissions: 10

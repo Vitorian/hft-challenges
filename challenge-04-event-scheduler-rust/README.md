@@ -33,5 +33,5 @@ Every answer your scheduler gives during the timed run is checked after the run 
 ## Limits
 
 - Time: 60 seconds
-- Memory: 512 MB
+- Memory: 2048 MB
 - Daily submissions: 5

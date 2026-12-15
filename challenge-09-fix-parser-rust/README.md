@@ -13,5 +13,5 @@ Parse FIX protocol messages from byte buffers. Parse tag=value SOH-delimited mes
 ## Limits
 
 - Time: 60 seconds
-- Memory: 512 MB
+- Memory: 2048 MB
 - Daily submissions: 5
