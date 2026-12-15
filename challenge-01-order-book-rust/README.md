@@ -1,4 +1,4 @@
-# Challenge 01: Order Book (Rust)
+# Challenge 01: Best Price Tracker (Rust)
 
 ## Problem
 
