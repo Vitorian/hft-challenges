@@ -21,7 +21,7 @@ High-performance coding challenges with certified benchmark results.
 
 | # | Challenge | C++ | Rust |
 |---|-----------|-----|------|
-| 01 | Order Book | `challenge-01-order-book` | `challenge-01-order-book-rust` |
+| 01 | Best Price Tracker | `challenge-01-order-book` | `challenge-01-order-book-rust` |
 | 02 | Multi-Symbol Order Book | `challenge-02-multi-book` | `challenge-02-multi-book-rust` |
 | 03 | Event Scheduler | `challenge-03-event-scheduler` | `challenge-03-event-scheduler-rust` |
 | 04 | Event Scheduler (No Cancel) | `challenge-04-event-scheduler` | `challenge-04-event-scheduler-rust` |
