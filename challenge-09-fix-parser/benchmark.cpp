@@ -48,6 +48,13 @@ std::string fix_checksum(const std::string& body) {
     return buf;
 }
 
+// Two digits, zero-padded: FIX writes the seconds of a UTCTimestamp as SS
+std::string two_digits(int v) {
+    char buf[4];
+    std::snprintf(buf, sizeof(buf), "%02d", v);
+    return buf;
+}
+
 // Generate one FIX message
 std::string generate_fix_message(std::mt19937_64& gen, int seq_num, bool bad_checksum) {
     std::uniform_int_distribution<int> msg_type_dist(0, 3);
@@ -80,7 +87,7 @@ std::string generate_fix_message(std::mt19937_64& gen, int seq_num, bool bad_che
     // Tag 34 - MsgSeqNum
     body += "34="; body += std::to_string(seq_num); body += SOH;
     // Tag 52 - SendingTime
-    body += "52=20260320-14:30:"; body += std::to_string(seq_num % 60); body += ".";
+    body += "52=20260320-14:30:"; body += two_digits(seq_num % 60); body += ".";
     body += std::to_string(100 + seq_num % 900); body += SOH;
     // Tag 11 - ClOrdID
     body += "11=ORD-"; body += std::to_string(100000 + seq_num); body += SOH;
@@ -101,7 +108,7 @@ std::string generate_fix_message(std::mt19937_64& gen, int seq_num, bool bad_che
     // Tag 59 - TimeInForce
     body += "59="; body += TIFS[tif_dist(gen)]; body += SOH;
     // Tag 60 - TransactTime
-    body += "60=20260320-14:30:"; body += std::to_string(seq_num % 60); body += ".";
+    body += "60=20260320-14:30:"; body += two_digits(seq_num % 60); body += ".";
     body += std::to_string(100 + seq_num % 900); body += SOH;
     // Tag 21 - HandlInst
     body += "21=1"; body += SOH;
@@ -179,6 +186,7 @@ std::vector<hftu::TickerEntry> build_entries() {
 struct Expected {
     char msg_type;
     uint32_t symbol_id;
+    int64_t timestamp;
     int64_t price;
     int64_t quantity;
     bool valid;
@@ -210,9 +218,26 @@ Expected reference_parse(std::string_view msg) {
     for (size_t i = 0; i < NUM_SYMBOLS; ++i)
         if (sym == SYMBOLS[i]) e.symbol_id = static_cast<uint32_t>(i);
 
+    // SendingTime (52), YYYYMMDD-HH:MM:SS.sss -> nanoseconds since the epoch
+    auto ts = tag_value(msg, "\x01" "52=");
+    auto num = [&](size_t from, size_t n) {
+        int v = 0;
+        for (size_t i = from; i < from + n; ++i) v = v * 10 + (ts[i] - '0');
+        return v;
+    };
+    int y = num(0, 4), mo = num(4, 2), d = num(6, 2);
+    if (mo <= 2) { y--; mo += 12; }
+    int64_t days = 365LL * y + y / 4 - y / 100 + y / 400 + (153 * (mo - 3) + 2) / 5 + d - 719469;
+    int64_t secs = days * 86400 + num(9, 2) * 3600LL + num(12, 2) * 60LL + num(15, 2);
+    int64_t nanos = 0;
+    int frac_digits = 0;
+    for (size_t i = 18; i < ts.size(); ++i) { nanos = nanos * 10 + (ts[i] - '0'); ++frac_digits; }
+    for (int i = frac_digits; i < 9; ++i) nanos *= 10;
+    e.timestamp = secs * 1'000'000'000LL + nanos;
+
     // Price: fixed point, 8 decimal places
     int64_t whole = 0, frac = 0;
-    int frac_digits = 0;
+    frac_digits = 0;
     bool in_frac = false;
     for (char c : tag_value(msg, "\x01" "44=")) {
         if (c == '.') in_frac = true;
@@ -243,9 +268,8 @@ std::vector<Expected> reference_parse_batch(std::string_view data) {
 
 // Correctness: the same comparison as the certified run, on public data.
 // Every message: the checksum flag; every message with a good checksum:
-// msg_type, symbol_id, price and quantity. The timestamp is not
-// compared here yet. The certified run uses other seeds and also compares
-// timestamps.
+// msg_type, symbol_id, timestamp, price and quantity. The certified run
+// uses other seeds.
 static hftu::RegisterValidation val_correctness("correctness", []() -> bool {
     auto entries = build_entries();
     auto batch = generate_batch(1000, 0xC4EC7, 0.1); // 10% bad checksums
@@ -285,6 +309,11 @@ static hftu::RegisterValidation val_correctness("correctness", []() -> bool {
         if (got.symbol_id != exp.symbol_id) {
             std::snprintf(msg, sizeof(msg), "msg %zu: symbol_id=%u, expected %u (%s)",
                           i, got.symbol_id, exp.symbol_id, SYMBOLS[exp.symbol_id]);
+            fail(msg);
+        }
+        if (got.timestamp != exp.timestamp) {
+            std::snprintf(msg, sizeof(msg), "msg %zu: timestamp=%lld, expected %lld",
+                          i, (long long)got.timestamp, (long long)exp.timestamp);
             fail(msg);
         }
         if (got.price != exp.price) {
