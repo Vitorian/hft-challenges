@@ -174,7 +174,134 @@ std::vector<hftu::TickerEntry> build_entries() {
     return entries;
 }
 
+// --- Reference parse of one generated message, for the correctness check ---
+
+struct Expected {
+    char msg_type;
+    uint32_t symbol_id;
+    int64_t price;
+    int64_t quantity;
+    bool valid;
+};
+
+std::string_view tag_value(std::string_view msg, std::string_view tag_prefix) {
+    // tag_prefix is "<SOH>NN=" so that "55=" never matches inside "155=" or a text field;
+    // every tag read here follows a SOH (the message starts with 8= and 9=)
+    auto pos = msg.find(tag_prefix);
+    if (pos == std::string_view::npos) return {};
+    pos += tag_prefix.size();
+    auto end = msg.find(SOH, pos);
+    if (end == std::string_view::npos) return {};
+    return msg.substr(pos, end - pos);
+}
+
+Expected reference_parse(std::string_view msg) {
+    Expected e{};
+    auto tag10 = msg.rfind("\x01" "10=");
+    int sum = 0;
+    for (size_t i = 0; i <= tag10; ++i) sum += static_cast<unsigned char>(msg[i]);
+    int expected_cs = 0;
+    for (char c : tag_value(msg, "\x01" "10=")) expected_cs = expected_cs * 10 + (c - '0');
+    e.valid = (sum & 0xFF) == expected_cs;
+
+    e.msg_type = tag_value(msg, "\x01" "35=")[0];
+
+    auto sym = tag_value(msg, "\x01" "55=");
+    for (size_t i = 0; i < NUM_SYMBOLS; ++i)
+        if (sym == SYMBOLS[i]) e.symbol_id = static_cast<uint32_t>(i);
+
+    // Price: fixed point, 8 decimal places
+    int64_t whole = 0, frac = 0;
+    int frac_digits = 0;
+    bool in_frac = false;
+    for (char c : tag_value(msg, "\x01" "44=")) {
+        if (c == '.') in_frac = true;
+        else if (in_frac) { frac = frac * 10 + (c - '0'); ++frac_digits; }
+        else whole = whole * 10 + (c - '0');
+    }
+    for (int i = frac_digits; i < 8; ++i) frac *= 10;
+    e.price = whole * 100'000'000LL + frac;
+
+    for (char c : tag_value(msg, "\x01" "38=")) e.quantity = e.quantity * 10 + (c - '0');
+    return e;
+}
+
+std::vector<Expected> reference_parse_batch(std::string_view data) {
+    std::vector<Expected> out;
+    const std::string_view begin = "8=FIX.4.4\x01";
+    size_t pos = 0;
+    while (pos < data.size()) {
+        size_t next = data.find(begin, pos + begin.size());
+        if (next == std::string_view::npos) next = data.size();
+        out.push_back(reference_parse(data.substr(pos, next - pos)));
+        pos = next;
+    }
+    return out;
+}
+
 } // namespace
+
+// Correctness: the same comparison as the certified run, on public data.
+// Every message: the checksum flag; every message with a good checksum:
+// msg_type, symbol_id, price and quantity. The timestamp is not
+// compared here yet. The certified run uses other seeds and also compares
+// timestamps.
+static hftu::RegisterValidation val_correctness("correctness", []() -> bool {
+    auto entries = build_entries();
+    auto batch = generate_batch(1000, 0xC4EC7, 0.1); // 10% bad checksums
+    auto expected = reference_parse_batch(batch.data);
+    if (expected.size() != batch.message_count)
+        return hftu::check_failed("correctness", "internal: reference parse miscounted the batch");
+
+    hftu::FixParser parser;
+    parser.build(entries);
+    std::vector<hftu::ParsedOrder> out;
+    out.reserve(batch.message_count);
+    parser.parse_batch(batch.data, out);
+
+    char msg[160];
+    if (out.size() != batch.message_count) {
+        std::snprintf(msg, sizeof(msg), "expected %zu messages, got %zu", batch.message_count, out.size());
+        return hftu::check_failed("correctness", msg);
+    }
+
+    size_t failures = 0;
+    auto fail = [&](const char* text) {
+        if (++failures <= 10) hftu::check_failed("correctness", text);
+    };
+    for (size_t i = 0; i < out.size(); ++i) {
+        const auto& got = out[i];
+        const auto& exp = expected[i];
+        if (got.valid != exp.valid) {
+            std::snprintf(msg, sizeof(msg), "msg %zu: valid=%d, expected %d", i, got.valid, exp.valid);
+            fail(msg);
+            continue;
+        }
+        if (!exp.valid) continue;  // fields of a bad-checksum message are not checked
+        if (got.msg_type != exp.msg_type) {
+            std::snprintf(msg, sizeof(msg), "msg %zu: msg_type='%c', expected '%c'", i, got.msg_type, exp.msg_type);
+            fail(msg);
+        }
+        if (got.symbol_id != exp.symbol_id) {
+            std::snprintf(msg, sizeof(msg), "msg %zu: symbol_id=%u, expected %u (%s)",
+                          i, got.symbol_id, exp.symbol_id, SYMBOLS[exp.symbol_id]);
+            fail(msg);
+        }
+        if (got.price != exp.price) {
+            std::snprintf(msg, sizeof(msg), "msg %zu: price=%lld, expected %lld",
+                          i, (long long)got.price, (long long)exp.price);
+            fail(msg);
+        }
+        if (got.quantity != exp.quantity) {
+            std::snprintf(msg, sizeof(msg), "msg %zu: quantity=%lld, expected %lld",
+                          i, (long long)got.quantity, (long long)exp.quantity);
+            fail(msg);
+        }
+    }
+    if (failures > 10) std::fprintf(stderr, "  ... %zu mismatches in all\n", failures);
+    if (failures == 0) std::fprintf(stderr, "  %zu messages checked\n", out.size());
+    return failures == 0;
+});
 
 // Mixed batch: 500 messages, 5% bad checksums
 static hftu::RegisterBenchmark reg_solution(
