@@ -6,6 +6,7 @@
 #include "solution/solution.h"
 
 #include <algorithm>
+#include <climits>
 #include <cstdio>
 #include <memory>
 #include <map>
@@ -637,6 +638,21 @@ public:
         return {it->first, it->second.total_qty, it->second.count};
     }
     int level_count(uint16_t sym, int side) const { return static_cast<int>(levels(sym, side).size()); }
+    // Total qty of the levels priced in [best - depth + 1, best] (bids) or
+    // [best, best + depth - 1] (asks); 0 when the side is empty.
+    int64_t volume_near_best(uint16_t sym, int side, int64_t depth) const {
+        auto& lvs = levels(sym, side);
+        if (lvs.empty()) return 0;
+        int64_t total = 0;
+        if (side == 0) {
+            const int64_t lo = lvs.rbegin()->first - depth + 1;
+            for (auto it = lvs.rbegin(); it != lvs.rend() && it->first >= lo; ++it) total += it->second.total_qty;
+        } else {
+            const int64_t hi = lvs.begin()->first + depth - 1;
+            for (auto it = lvs.begin(); it != lvs.end() && it->first <= hi; ++it) total += it->second.total_qty;
+        }
+        return total;
+    }
     // Every level of (sym, side), best first.
     std::vector<hftu::TopLevel> all_levels(uint16_t sym, int side) const {
         std::vector<hftu::TopLevel> out;
@@ -701,6 +717,33 @@ static hftu::RegisterValidation val_correctness("correctness", []() -> bool {
                 std::snprintf(msg, sizeof(msg), "%s(sym=%u), query %d: got {p=%ld,q=%ld,c=%d} expected {p=%ld,q=%ld,c=%d}",
                               bid ? "best_bid" : "best_ask", op.symbol, checks, (long)u.price, (long)u.qty, u.count,
                               (long)r.price, (long)r.qty, r.count);
+                return hftu::check_failed("correctness", msg);
+            }
+            checks++;
+        } else if (op.type == Operation::TOP_LEVELS) {
+            const int n = static_cast<int>(op.aux);
+            const auto want = ref.all_levels(op.symbol, op.side);
+            const int wn = std::min(n, static_cast<int>(want.size()));
+            // Filled with levels no book can hold, so a level the solution
+            // reports but does not write cannot match.
+            hftu::TopLevel got[5];
+            for (int k = 0; k < 5; ++k) got[k] = {INT64_MIN + checks * 8 + k, -1 - k, -1};
+            const int gn = book.get_top_levels(op.symbol, op.side, n, got);
+            bool same = gn == wn;
+            for (int k = 0; same && k < wn; ++k)
+                same = got[k].price == want[k].price && got[k].qty == want[k].qty && got[k].count == want[k].count;
+            if (!same) {
+                std::snprintf(msg, sizeof(msg), "top_levels(sym=%u, side=%d, n=%d), query %d: got %d levels, expected %d, or a level differs",
+                              op.symbol, op.side, n, checks, gn, wn);
+                return hftu::check_failed("correctness", msg);
+            }
+            checks++;
+        } else if (op.type == Operation::VOLUME_NEAR_BEST) {
+            const int64_t u = book.volume_near_best(op.symbol, op.side, op.aux);
+            const int64_t r = ref.volume_near_best(op.symbol, op.side, op.aux);
+            if (u != r) {
+                std::snprintf(msg, sizeof(msg), "volume_near_best(sym=%u, side=%d, depth=%ld), query %d: got %ld expected %ld",
+                              op.symbol, op.side, (long)op.aux, checks, (long)u, (long)r);
                 return hftu::check_failed("correctness", msg);
             }
             checks++;

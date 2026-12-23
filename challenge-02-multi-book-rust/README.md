@@ -29,8 +29,9 @@ Build a multi-symbol order book with queue position tracking and venue interacti
 - 500,000 orders pre-filled before timing
 - Measured in x86-64 CPU cycles per operation via `rdtscp` (lower is better)
 - Correctness: your book and a reference book replay the same workload; every
-  best bid/ask (price, qty, count) and queue-position answer must match, and so
-  must every level of every symbol at the end. `cargo run --release` runs the
+  best bid/ask (price, qty, count), top-levels, volume-near-best and
+  queue-position answer must match, and so must every level of every symbol at
+  the end. `cargo run --release` runs the
   same checks on a public seed
 
 ## Files

@@ -138,9 +138,10 @@ approximately:
 ## Correctness
 
 Your book and a reference book replay the same workload. Every
-`best_bid` / `best_ask` answer (price, qty, count) and every
-`get_queue_position` answer must match the reference, and at the end so must
-every level of every symbol as `get_top_levels` reports it. The benchmark
+`best_bid` / `best_ask` answer (price, qty, count), every `get_top_levels`
+answer (the count and each level written), every `volume_near_best` answer and
+every `get_queue_position` answer must match the reference, and at the end so
+must every level of every symbol as `get_top_levels` reports it. The benchmark
 in this folder runs these checks on a public seed; the certified run uses
 seeds of its own. A run that fails them is not scored.
 

@@ -178,6 +178,18 @@ impl RefBook {
         let f = |(p, l): (&i64, &RefLevel)| TopLevel { price: *p, qty: l.total_qty, count: l.count };
         if side == 0 { m.iter().rev().map(f).collect() } else { m.iter().map(f).collect() }
     }
+    // Total qty of the levels priced in [best - depth + 1, best] (bids) or
+    // [best, best + depth - 1] (asks); 0 when the side is empty.
+    fn volume_near_best(&self, sym: u16, side: usize, depth: i64) -> i64 {
+        let m = &self.books[sym as usize][side];
+        if side == 0 {
+            let Some((&best, _)) = m.iter().next_back() else { return 0 };
+            m.range(best - depth + 1..=best).map(|(_, l)| l.total_qty).sum()
+        } else {
+            let Some((&best, _)) = m.iter().next() else { return 0 };
+            m.range(best..=best + depth - 1).map(|(_, l)| l.total_qty).sum()
+        }
+    }
     fn best(&self, sym: u16, side: usize) -> TopLevel {
         self.levels(sym, side).first().copied().unwrap_or_default()
     }
@@ -196,8 +208,9 @@ impl RefBook {
 }
 
 // Your book and the reference replay the same workload; every best_bid /
-// best_ask (price, qty, count) and get_queue_position answer is compared,
-// then every level of every symbol at the end.
+// best_ask (price, qty, count), get_top_levels, volume_near_best and
+// get_queue_position answer is compared, then every level of every symbol at
+// the end.
 fn check_correctness() -> bool {
     let wl = generate_workload(0x02_DEAD_BEEF);
     let venue = VenueImpl::new(wl.venue_start_eid);
@@ -225,6 +238,32 @@ fn check_correctness() -> bool {
                 if u.price != e.price || u.qty != e.qty || u.count != e.count {
                     return fail(format!("{}(sym={}), query {}: got {{p={},q={},c={}}} expected {{p={},q={},c={}}}",
                         name, op.symbol, checks, u.price, u.qty, u.count, e.price, e.qty, e.count));
+                }
+                checks += 1;
+            }
+            OpType::TopLevels => {
+                let n = op.aux as usize;
+                let want = r.levels(op.symbol, op.side as usize);
+                let wn = n.min(want.len());
+                // Filled with levels no book can hold, so a level the solution
+                // reports but does not write cannot match.
+                let mut got = [TopLevel::default(); 5];
+                for (k, g) in got.iter_mut().enumerate() {
+                    *g = TopLevel { price: i64::MIN + checks as i64 * 8 + k as i64, qty: -1 - k as i64, count: -1 };
+                }
+                let gn = book.get_top_levels(op.symbol, op.side as i32, n, &mut got);
+                if gn != wn || got[..wn].iter().zip(&want).any(|(g, w)| g.price != w.price || g.qty != w.qty || g.count != w.count) {
+                    return fail(format!("top_levels(sym={}, side={}, n={}), query {}: got {} levels, expected {}, or a level differs",
+                        op.symbol, op.side, n, checks, gn, wn));
+                }
+                checks += 1;
+            }
+            OpType::VolumeNearBest => {
+                let u = book.volume_near_best(op.symbol, op.side as i32, op.aux);
+                let e = r.volume_near_best(op.symbol, op.side as usize, op.aux);
+                if u != e {
+                    return fail(format!("volume_near_best(sym={}, side={}, depth={}), query {}: got {} expected {}",
+                        op.symbol, op.side, op.aux, checks, u, e));
                 }
                 checks += 1;
             }
