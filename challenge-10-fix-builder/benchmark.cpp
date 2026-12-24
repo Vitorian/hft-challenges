@@ -45,11 +45,18 @@ std::vector<hftu::OrderFields> generate_orders(size_t count, uint64_t seed) {
     // Base timestamp: 2026-03-20 14:30:00 UTC in nanoseconds
     int64_t base_ts = 1774029000'000'000'000LL;
 
+    // Orders arrive 0 to 2 ms apart, at any nanosecond (mean 1 ms), as on a real
+    // order line. The gaps have their own generator.
+    std::mt19937_64 ts_gen(seed ^ 0x7153'0000'0000'0052ULL);
+    std::uniform_int_distribution<int64_t> gap_dist(0, 2'000'000LL);
+    int64_t ts = base_ts;
+
     std::vector<hftu::OrderFields> orders;
     orders.reserve(count);
     for (size_t i = 0; i < count; ++i) {
+        if (i) ts += gap_dist(ts_gen);
         orders.push_back({
-            .timestamp = base_ts + static_cast<int64_t>(i) * 1'000'000LL, // +1ms each
+            .timestamp = ts,
             .seq_num = static_cast<uint64_t>(i + 1),
             .cl_ord_id = 1'000'000ULL + i,
             .price = price_dist(gen),
