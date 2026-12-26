@@ -41,6 +41,7 @@ High-performance coding challenges with certified benchmark results.
 | 18 | Build Optimization II (flags only) | `challenge-18-build-optimization-2` | — |
 | 19 | Memory Triathlon | `challenge-19-memory-triathlon` | — |
 | 20 | Fast Integer-to-String | `challenge-20-int-to-string` | — |
+| 21 | Implied Curve (not open for submissions yet) | `challenge-21-implied-curve` | — |
 
 | # | FPGA challenge | Verilog / SystemVerilog | C++ (Vitis HLS) |
 |---|----------------|-------------------------|-----------------|

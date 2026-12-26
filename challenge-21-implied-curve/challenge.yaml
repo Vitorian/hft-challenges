@@ -1,0 +1,91 @@
+title: "Challenge 21: Implied Curve"
+slug: implied-curve
+track: cpp_latency
+description: |
+  Keep the **cheapest way to trade every product of an energy futures curve**
+  current, while the market moves.
+
+  The curve trades as many products at once: monthly contracts, spreads
+  between two months, quarters, seasons, calendar years, spreads between
+  strips. Any product can be made in more ways than one: a quarter as itself,
+  as its three months, as one month and a spread, as a season minus another
+  quarter. Each route has its own prices, depths and fees, and the best one
+  changes as the books move. This is how energy exchanges price **implied**
+  orders, and how a desk decides where to trade.
+
+  ### The task
+
+  For every product and both sides, keep the cheapest set of net positions
+  that buys (or sells) **Q = 24 lots** of it:
+
+  ```
+  sum over k of x_k * vec_k  =  ±Q * vec_target,    |x_k| <= 48
+  ```
+
+  priced lot by lot on each product's book, plus a fee per lot and a fee per
+  product used. The rules are code, in `implied_curve.h`: `Market::price_net()`
+  is the price of an answer, and the benchmark checks you with it.
+
+  ### The clock
+
+  Market updates arrive in **packets** (the updates of one event, as an
+  exchange sends them) at 50 updates per second on average, in bursts.
+  Your solution is one core: while it works, packets queue up. At hidden
+  checkpoints the benchmark reads your answers against the true books. If you
+  are current, every answer must be exact; if you lag, each answer is scored
+  at what its lots really cost now. Speed is not scored separately: being slow
+  costs what it costs a real desk, stale prices.
+
+  ```cpp
+  void setup(const Static& s);                                  // untimed, with the warmup at most 5 s
+  void on_packet(std::span<const Update> packet,                // every packet, on the clock
+                 std::vector<Answer>& out);                     // add every answer that changed
+  void rebalance(std::vector<Answer>& out);                     // published schedule, at most 1 s
+  ```
+
+  Memory: at most 1 GB.
+
+  ### The score
+
+  **Regret**, in cash per lot (100 cash = one month tick per lot): at each
+  checkpoint a hidden sample of answers is compared with the exact optimum,
+  computed offline. A missing answer costs the trivial answer plus a
+  surcharge. **Lower is better; 0 is optimal everywhere.** The skeleton, which
+  answers every product from its own book only, scores about 1600 on the
+  public data.
+
+  ### Getting started
+
+  ```bash
+  cd challenge-21-implied-curve
+  cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build
+  ./build/benchmark data/public.icv        # at the published rate
+  C=0 ./build/benchmark data/public.icv    # no clock: your best quality
+  ```
+
+  Edit `solution/`. The README has every rule: the fill model, the clock,
+  the rebalance schedule, the scoring.
+
+  > **Note:** the certified run uses a different product set, following a
+  > real exchange's listing of an energy curve, and different seeds. It is
+  > busier for your code than the public set at the same rate: leave headroom,
+  > and check your score with less time per update (`C`). Do not tune to the
+  > public products.
+time_limit_seconds: 180
+memory_limit_mb: 1536
+daily_submission_limit: 5
+published: false
+goals:
+  - key: lowest
+    name: "Lowest Regret"
+    benchmark: BM_Solution
+    unit: cash/lot
+    order: asc
+badges:
+  # Hz2-calibrated 2026-12-25 on the certified set at 50 updates/s (cash per lot):
+  #   own book only 3394, greedy 2335 (bronze), local search + rebalance 966 (silver);
+  #   gold beats our best timed solution.
+  gold: 850
+  silver: 1100
+  bronze: 2500
+weight: 3.5
