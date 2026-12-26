@@ -74,7 +74,7 @@ description: |
 time_limit_seconds: 180
 memory_limit_mb: 1536
 daily_submission_limit: 5
-published: false
+published: true
 goals:
   - key: lowest
     name: "Lowest Regret"
